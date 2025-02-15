@@ -120,9 +120,9 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
   let currentStatement = 0;
   let maxYonRow = 0;
   let statementPeriodTextY = -1;
+  let statementPeriod = { start: 0, end: 0 };
 
   for (const statement of jsonObj) {
-    let statementPeriod = { start: 0, end: 0 };
     for (const page of statement.Pages) {
       for (const textBox of page.Texts) {
         const decodedText = decodeURIComponent(textBox.R[0].T);
@@ -135,8 +135,13 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
               statementPeriod.start = d;
             } else {
               statementPeriod.end = d;
-              transactionData.push(statementPeriod);
             }
+            // Ensure statementPeriod.end is set if only one date is present
+            if (statementPeriod.start !== 0 && statementPeriod.end === 0) {
+              statementPeriod.end = statementPeriod.start;
+              statementPeriod.start = 0; // Reset start to infer it later
+            }
+            transactionData.push({ ...statementPeriod }); // Push a copy of statementPeriod
           }
           continue;
         }
@@ -166,12 +171,20 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
     }
   }
 
+  // Infer statementPeriod.start from the first transaction date if it was not set
+  if (statementPeriod.start === 0) {
+    const firstTransaction = transactionData.find(item => item !== "ENDPAGE" && item.x === statementColumnsXDict.transactionDetails.x);
+    if (firstTransaction) {
+      const firstTransactionDate = new Date(decodeURIComponent(firstTransaction.R[0].T) + " " + statementPeriod.end.getFullYear());
+      statementPeriod.start = firstTransactionDate;
+      console.log("Inferred start date from first transaction:", statementPeriod.start);
+    }
+  }
+
   var transactionTableArray = Array.from(
     { length: transactionData.length },
     () => Array(5).fill(null)
   );
-
-  var statementPeriod = { start: 0, end: 0 };
 
   transactionData.forEach((transactionItem, i, arr) => {
     if (transactionItem === "ENDPAGE") {
@@ -181,8 +194,28 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
     }
 
     if ("start" in transactionItem && "end" in transactionItem) {
+      console.log("Original start:", transactionItem.start);
+      console.log("Original end:", transactionItem.end);
+
       statementPeriod.start = transactionItem.start;
       statementPeriod.end = transactionItem.end;
+
+      // Ensure statementPeriod.start and statementPeriod.end are valid date strings or timestamps
+      if (isNaN(Date.parse(statementPeriod.start))) {
+        console.error("Invalid start date:", statementPeriod.start);
+      } else {
+        statementPeriod.start = new Date(statementPeriod.start);
+      }
+
+      if (isNaN(Date.parse(statementPeriod.end))) {
+        console.error("Invalid end date:", statementPeriod.end);
+      } else {
+        statementPeriod.end = new Date(statementPeriod.end);
+      }
+
+      console.log("Parsed start:", statementPeriod.start);
+      console.log("Parsed end:", statementPeriod.end);
+
       return;
     }
 
@@ -217,6 +250,10 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
         ""
       );
 
+      // Log the type of statementPeriod.end
+      console.log("statementPeriod.end:", statementPeriod.end);
+      console.log("Type of statementPeriod.end:", typeof statementPeriod.end);
+
       if (colKey === "date" && Date.parse([itemValue, 1900].join(" "))) {
         const d = [itemValue, statementPeriod.end.getFullYear()].join(" ");
         itemValue =
@@ -227,14 +264,24 @@ const statementsJSONtoXLSX = (jsonFile, outputFilePath) => {
         itemValue = parseFloat(itemValue) * -1;
       }
 
-      transactionTableArray[row][col] = [
-        transactionTableArray[row][col],
-        itemValue,
-      ]
-        .join(" ")
-        .trim();
+      // If statementPeriod.start is missing, infer it from the first transaction date
+      if (!statementPeriod.start && colKey === "date") {
+        statementPeriod.start = new Date(itemValue);
+        console.log("Inferred start date:", statementPeriod.start);
+      }
+
+      transactionTableArray[row][col] = itemValue;
     }
   });
+
+  // Ensure statementPeriod.start is set
+  if (!statementPeriod.start) {
+    const firstTransactionDate = transactionData.find(item => item.x === statementColumnsXDict.transactionDetails.x);
+    if (firstTransactionDate) {
+      statementPeriod.start = new Date(firstTransactionDate.R[0].T + " " + statementPeriod.end.getFullYear());
+      console.log("Inferred start date from first transaction:", statementPeriod.start);
+    }
+  }
 
   var transactionTableArray = transactionTableArray.filter(
     (row) =>

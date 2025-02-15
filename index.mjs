@@ -29,9 +29,9 @@ const argsCheckResult = Object.keys(
 );
 
 if (argsCheckResult.length) {
-  argsCheckResult.forEach((x) => {
+  for (const x of argsCheckResult) {
     console.log(x);
-  });
+  };
   process.exit(1);
 }
 
