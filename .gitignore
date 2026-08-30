@@ -1,7 +1,7 @@
 /.vscode
 /node_modules
 /Notes.md
-/statements.csv
-/statements.json
-/statements.xlsx
+/*.csv
+/*.json
+/*.xlsx
 /test statements
